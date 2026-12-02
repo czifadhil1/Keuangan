@@ -367,6 +367,8 @@ function settings(){
   <button class="setrow" id="sWipe"><span><b style="color:var(--out)">Hapus semua data</b><small>Transaksi dan brankas aset di HP ini dihapus permanen.</small></span></button>
   <p class="note">Semua data disimpan hanya di HP ini, tidak dikirim ke server. Rutin backup supaya aman kalau ganti HP atau hapus data browser.</p>`);
   $('#sExp').onclick=()=>{let vault=null;try{vault=JSON.parse(localStorage.getItem(VKEY)||'null')}catch(e){}
+    const name='backup-keuangan-'+today()+'.json',txt=JSON.stringify({app:'catatan-keuangan',v:1,at:new Date().toISOString(),data:S,vault},null,1);
+    if(window.AndroidBridge){const r=AndroidBridge.save(name,txt);toast(r==='ok'?'Backup tersimpan di folder Download':'Gagal: '+r);return}
     const blob=new Blob([JSON.stringify({app:'catatan-keuangan',v:1,at:new Date().toISOString(),data:S,vault},null,1)],{type:'application/json'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-keuangan-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('File backup dibuat')};
   $('#sImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='catatan-keuangan')throw 0;
@@ -410,6 +412,8 @@ document.addEventListener('keydown',e=>{if(tab==='vault'&&!V&&!$('#layer').inner
 $('#fab').onclick=()=>txForm();
 $('#gear').onclick=settings;
 $('#eye').onclick=()=>{S.hide=!S.hide;save();render();toast(S.hide?'Angka disembunyikan':'Angka ditampilkan')};
+window.__lockNow=lock;
+window.__back=()=>{if($('#layer').innerHTML){close();return true}const o=document.querySelector('body>.ov');if(o){o.remove();return true}if(tab!=='home'){tab='home';render();return true}return false};
 load();render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

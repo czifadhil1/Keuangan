@@ -362,7 +362,7 @@ function assetForm(a){
 function settings(){
   sheet(`<h3><span>Pengaturan</span><button class="x" data-close aria-label="Tutup">×</button></h3>
   <button class="setrow" id="sExp"><span><b>Backup data</b><small>Unduh file cadangan. Data aset tetap terenkripsi di dalamnya.</small></span></button>
-  <label class="setrow" style="cursor:pointer"><span><b>Pulihkan dari backup</b><small>Pilih file cadangan .json. Data sekarang akan diganti.</small></span><input type="file" id="sImp" accept=".json,application/json" hidden></label>
+  <label class="setrow" style="cursor:pointer"><span><b>Pulihkan dari backup</b><small>Pilih file cadangan atau file impor (.json).</small></span><input type="file" id="sImp" accept=".json,application/json" hidden></label>
   <button class="setrow" id="sPin"><span><b>Ganti PIN aset</b><small>Buka brankas aset dulu, lalu ganti PIN.</small></span></button>
   <button class="setrow" id="sWipe"><span><b style="color:var(--out)">Hapus semua data</b><small>Transaksi dan brankas aset di HP ini dihapus permanen.</small></span></button>
   <p class="note">Semua data disimpan hanya di HP ini, tidak dikirim ke server. Rutin backup supaya aman kalau ganti HP atau hapus data browser.</p>`);
@@ -372,7 +372,9 @@ function settings(){
     const blob=new Blob([JSON.stringify({app:'catatan-keuangan',v:1,at:new Date().toISOString(),data:S,vault},null,1)],{type:'application/json'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-keuangan-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('File backup dibuat')};
   $('#sImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='catatan-keuangan')throw 0;
-    ask('Ganti semua data di HP ini dengan isi backup ('+(d.data.tx||[]).length+' transaksi)?','Pulihkan',()=>{S=Object.assign({tx:[],cats:CAT,hide:false},d.data);save();if(d.vault)localStorage.setItem(VKEY,JSON.stringify(d.vault));else localStorage.removeItem(VKEY);V=null;render();toast('Data dipulihkan')})}catch(err){toast('File backup tidak valid')}};
+    if(d.mode==='import'){const ids=new Set(S.tx.map(t=>t.id)),add=(d.data.tx||[]).filter(t=>!ids.has(t.id));
+      ask('Tambahkan '+add.length+' transaksi dari '+(d.source||'file ini')+'? Data yang sudah ada tetap aman.','Impor',()=>{S.tx=S.tx.concat(add);for(const k of ['in','out']){const cur=S.cats[k].filter(c=>c!=='Lainnya');for(const c of (d.data.cats||{})[k]||[])if(!cur.includes(c)&&c!=='Lainnya')cur.push(c);S.cats[k]=cur.concat('Lainnya')}save();render();toast(add.length+' transaksi diimpor')});return}
+    ask('Ganti semua transaksi di HP ini dengan isi backup ('+(d.data.tx||[]).length+' transaksi)?','Pulihkan',()=>{S=Object.assign({tx:[],cats:CAT,hide:false},d.data);save();if(d.vault){localStorage.setItem(VKEY,JSON.stringify(d.vault));V=null}render();toast('Data dipulihkan')})}catch(err){toast('File backup tidak valid')}};
   $('#sPin').onclick=()=>{if(!V){close();tab='vault';render();toast('Buka brankas dulu dengan PIN lama');return}changePin()};
   $('#sWipe').onclick=()=>ask('Semua transaksi dan aset di HP ini akan hilang. Pastikan sudah backup.','Hapus semua',()=>{S={tx:[],cats:CAT,hide:false};save();localStorage.removeItem(VKEY);V=null;pinStage=null;render();toast('Semua data dihapus')});
 }

@@ -152,7 +152,7 @@ nav.tabs button.on{color:var(--acc);font-weight:600}
 {
 const KEY='ck_data_v1',VKEY='ck_vault_v1';
 const CAT={out:['Makan & Minum','Transportasi','Belanja','Tagihan','Rumah','Hiburan','Kesehatan','Pendidikan','Sosial','Lainnya'],in:['Gaji','Bonus','Usaha','Investasi','Hadiah','Lainnya']};
-const ATYPES=[['kas','Kas & Tabungan',1],['depo','Deposito',1],['emas','Emas',1],['saham','Saham & Reksa Dana',1],['kripto','Kripto',1],['prop','Properti',0],['kend','Kendaraan',0],['piut','Piutang',0],['lain','Lainnya',0],['utang','Utang',0]];
+const ATYPES=[['kas','Kas & Tabungan',1],['depo','Deposito',1],['emas','Emas',1],['saham','Saham & Reksa Dana',1],['kripto','Kripto',1],['prop','Properti',0],['kend','Kendaraan',0],['barang','Barang berharga',0],['piut','Piutang',0],['lain','Lainnya',0],['utang','Utang',0]];
 const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const BLNF=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const $=s=>document.querySelector(s);
@@ -293,16 +293,70 @@ async function pinKey(k){
   try{await unseal(pinBuf);pinBuf='';pinStage=null;fails=0;bump();render()}
   catch(e){fails++;pinBuf='';render();if(fails>=5){waitUntil=Date.now()+30000*(fails-4);err('PIN salah. Coba lagi dalam '+30*(fails-4)+' detik')}else err('PIN salah')}
 }
+const KIND={gaji:['Gaji bulanan','var(--in)'],bonus:['Di luar gaji bulanan','#d99a00'],lain:['Pendapatan lain','#3d7fd9']};
+let vsub='port',iyear=null;
 function vVault(){
   if(!V)return vLocked();
-  const w=netWorth(),groups={};V.assets.forEach(a=>(groups[a.type]=groups[a.type]||[]).push(a));
-  const cash=sums(S.tx).n,mx=Math.max(1,...ATYPES.map(t=>(groups[t[0]]||[]).reduce((s,a)=>s+a.value,0)));
-  return `<div class="vhead"><div class="split" style="margin-top:0"><div><small>Total aset</small><div class="num" style="font-size:18px">${rp(w.a)}</div></div><div><small>Aset likuid</small><div class="num" style="font-size:18px">${rp(w.liq)}</div></div><div><small>Utang</small><div class="num out" style="font-size:18px">${rp(w.l)}</div></div><div><small>Aset tidak likuid</small><div class="num" style="font-size:18px">${rp(w.a-w.liq)}</div></div></div>
-  <div class="note">Saldo catatan transaksi: <b class="num">${rp(cash)}</b>. Masukkan ke aset "Kas & Tabungan" kalau ingin dihitung.</div></div>
-  <div class="acts"><button class="btn" data-act="addasset">+ Tambah aset</button><button class="btn ghost" data-act="lock">Kunci sekarang</button></div>
-  <section class="sec"><h2><span>Komposisi</span></h2>${ATYPES.filter(t=>groups[t[0]]).map(t=>{const v=groups[t[0]].reduce((s,a)=>s+a.value,0);return `<div class="hrow"><span>${t[1]}</span><span class="tr"><i style="width:${(v/mx*100).toFixed(1)}%;background:${t[0]==='utang'?'var(--out)':t[2]?'var(--in)':'var(--mute)'}"></i></span><span class="num" style="font-weight:600">${S.hide?'•••':rpShort(v)}</span></div>`}).join('')||'<div class="empty"><p>Belum ada aset. Tambahkan tabungan, emas, saham, properti, atau utang.</p></div>'}</section>
-  ${ATYPES.filter(t=>groups[t[0]]).map(t=>`<section class="sec"><h2><span>${t[1]}</span><small class="num" style="font-size:14px;color:var(--mute)">${t[2]?'likuid':''}</small></h2><ul class="list">${groups[t[0]].sort((a,b)=>b.value-a.value).map(a=>`<li class="row"><button class="rowbtn" data-asset="${esc(a.id)}"><span class="dot ${t[0]==='utang'?'o':'a'}">${esc(a.name.slice(0,2))}</span><span class="rmain"><b>${esc(a.name)}</b><small>Diperbarui ${esc(new Date(a.updated).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}))}${a.note?' · '+esc(a.note):''}</small></span><span class="num ${t[0]==='utang'?'out':''}">${rp(a.value).replace('Rp ','')}</span></button></li>`).join('')}</ul></section>`).join('')}
+  V.income=V.income||[];
+  return `<div class="seg" style="margin-top:16px"><button data-vs="port" class="${vsub==='port'?'on':''}">Portofolio</button><button data-vs="inc" class="${vsub==='inc'?'on':''}">Pendapatan</button></div>
+  ${vsub==='inc'?vIncome():vPort()}
+  <div class="acts" style="margin-top:24px"><label class="btn ghost" style="display:grid;place-items:center;cursor:pointer">Impor data<input type="file" id="vImp" accept=".json,application/json" hidden></label><button class="btn ghost" data-act="lock">Kunci sekarang</button></div>
   <p class="note">Brankas terkunci otomatis setelah 3 menit tidak dipakai atau saat aplikasi ditutup.</p>`;
+}
+function vPort(){
+  const w=netWorth(),groups={};V.assets.forEach(a=>(groups[a.type]=groups[a.type]||[]).push(a));
+  const cash=sums(S.tx).n,gv=t=>(groups[t]||[]).reduce((s,a)=>s+a.value,0),mx=Math.max(1,...ATYPES.map(t=>gv(t[0])));
+  return `<div class="vhead"><div class="split" style="margin-top:0"><div><small>Total aset</small><div class="num" style="font-size:18px">${rp(w.a)}</div></div><div><small>Aset likuid</small><div class="num" style="font-size:18px">${rp(w.liq)}</div></div><div><small>Utang</small><div class="num out" style="font-size:18px">${rp(w.l)}</div></div><div><small>Aset tidak likuid</small><div class="num" style="font-size:18px">${rp(w.a-w.liq)}</div></div></div>
+  <div class="note">Saldo catatan transaksi: <b class="num">${rp(cash)}</b>. Tidak ikut dihitung di sini.</div></div>
+  <div class="acts"><button class="btn" data-act="addasset">+ Tambah aset</button></div>
+  <section class="sec"><h2><span>Komposisi</span></h2>${ATYPES.filter(t=>groups[t[0]]).map(t=>{const v=gv(t[0]);return `<div class="hrow"><span>${t[1]}</span><span class="tr"><i style="width:${(v/mx*100).toFixed(1)}%;background:${t[0]==='utang'?'var(--out)':t[2]?'var(--in)':'var(--mute)'}"></i></span><span class="num" style="font-weight:600">${S.hide?'•••':rpShort(v)}${t[0]!=='utang'&&w.a?` <small style="color:var(--mute);font-weight:500">${Math.round(v/w.a*100)}%</small>`:''}</span></div>`}).join('')||'<div class="empty"><p>Belum ada aset. Tambahkan tabungan, emas, saham, properti, atau utang.</p></div>'}</section>
+  ${ATYPES.filter(t=>groups[t[0]]).map(t=>`<section class="sec"><h2><span>${t[1]}</span><small class="num" style="font-size:14px;color:var(--mute)">${rp(gv(t[0]))}</small></h2><ul class="list">${groups[t[0]].sort((a,b)=>b.value-a.value).map(a=>`<li class="row"><button class="rowbtn" data-asset="${esc(a.id)}"><span class="dot ${t[0]==='utang'?'o':'a'}">${esc(a.name.slice(0,2))}</span><span class="rmain"><b>${esc(a.name)}</b><small>${a.qty&&a.unit?esc(String(a.qty).replace('.',','))+' × '+rp(a.unit)+' · ':''}${a.note?esc(a.note)+' · ':''}${esc(new Date(a.updated).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}))}</small></span><span class="num ${t[0]==='utang'?'out':''}">${rp(a.value).replace('Rp ','')}</span></button></li>`).join('')}</ul></section>`).join('')}`;
+}
+function vIncome(){
+  const inc=V.income;
+  if(!inc.length)return `<div class="empty" style="margin-top:16px"><p>Belum ada catatan pendapatan. Catat gaji, bonus, dan pendapatan lain di sini. Hanya terlihat setelah PIN dimasukkan.</p><button class="btn" data-act="addinc">+ Catat pendapatan</button></div>`;
+  const tot=inc.reduce((a,r)=>a+r.amount,0),ms=inc.map(r=>r.month).sort(),first=ms[0],last=ms[ms.length-1];
+  let n=0;for(let k=first;k<=last;k=addM(k,1))n++;
+  const byK={};inc.forEach(r=>byK[r.kind]=(byK[r.kind]||0)+r.amount);
+  const years=[...new Set(inc.map(r=>r.month.slice(0,4)))].sort().reverse();if(!years.includes(iyear))iyear=years[0];
+  const yinc=inc.filter(r=>r.month.startsWith(iyear)),ytot=yinc.reduce((a,r)=>a+r.amount,0);
+  const bm={};yinc.forEach(r=>{(bm[r.month]=bm[r.month]||{gaji:0,bonus:0,lain:0,t:0});bm[r.month][r.kind]+=r.amount;bm[r.month].t+=r.amount});
+  const mkeys=Object.keys(bm).sort(),mmx=Math.max(1,...mkeys.map(k=>bm[k].t));
+  const w=netWorth(),gap=tot-w.a;
+  return `<div class="vhead"><small>Total pendapatan ${esc(mLabel(first))} sampai ${esc(mLabel(last))}</small><div class="num" style="font-size:clamp(26px,7.5vw,36px)">${rp(tot)}</div>
+  <div class="split"><div><small>Rata-rata per bulan</small><div class="num" style="font-size:18px">${rp(tot/n)}</div><small>${n} bulan</small></div><div><small>Sudah jadi aset</small><div class="num" style="font-size:18px">${tot?Math.min(100,Math.round(w.a/tot*100)):0}%</div><small>${rp(w.a)}</small></div></div>
+  <div class="note">${gap>0?`Selisih pendapatan dengan aset sekarang: <b class="num">${rp(gap)}</b>, sekitar <b class="num">${rp(gap/n)}</b> per bulan. Ini perkiraan uang yang terpakai untuk biaya hidup.`:'Aset sekarang lebih besar dari total pendapatan yang tercatat.'}</div></div>
+  <section class="sec"><h2><span>Sumber pendapatan</span></h2>${Object.keys(KIND).filter(k=>byK[k]).map(k=>`<div class="hrow"><span>${KIND[k][0]}</span><span class="tr"><i style="width:${(byK[k]/tot*100).toFixed(1)}%;background:${KIND[k][1]}"></i></span><span class="num" style="font-weight:600">${S.hide?'•••':rpShort(byK[k])} <small style="color:var(--mute);font-weight:500">${Math.round(byK[k]/tot*100)}%</small></span></div>`).join('')}</section>
+  <section class="sec"><h2><span>Per tahun</span></h2><div class="tiles">${years.slice().reverse().map(y=>{const t=inc.filter(r=>r.month.startsWith(y)).reduce((a,r)=>a+r.amount,0);return `<div class="tile"><small>${y}</small><div class="num">${S.hide?'•••':rpShort(t)}</div></div>`}).join('')}</div></section>
+  <section class="sec"><h2><span>Per bulan</span><button class="btn" data-act="addinc" style="min-height:36px;padding:6px 12px;font-size:14px">+ Catat</button></h2>
+  <div class="seg">${years.map(y=>`<button data-iy="${y}" class="${y===iyear?'on':''}">${y}</button>`).join('')}</div>
+  <div style="margin-top:10px">${mkeys.map(k=>`<div class="hrow"><span>${BLNF[+k.slice(5)-1]}</span><span class="tr" style="display:flex">${['gaji','bonus','lain'].map(c=>bm[k][c]?`<i style="width:${(bm[k][c]/mmx*100).toFixed(1)}%;background:${KIND[c][1]};border-radius:0"></i>`:'').join('')}</span><span class="num" style="font-weight:600">${S.hide?'•••':rpShort(bm[k].t)}</span></div>`).join('')}</div>
+  <div class="legend" style="flex-wrap:wrap">${Object.keys(KIND).map(k=>`<span><i style="background:${KIND[k][1]}"></i>${KIND[k][0]}</span>`).join('')}</div>
+  <div class="note">Total ${iyear}: <b class="num">${rp(ytot)}</b></div></section>
+  <section class="sec"><h2><span>Rincian ${iyear}</span></h2><ul class="list">${yinc.slice().sort((a,b)=>b.month.localeCompare(a.month)||b.amount-a.amount).map(r=>`<li class="row"><button class="rowbtn" data-inc="${esc(r.id)}"><span class="dot i" style="color:${KIND[r.kind][1]}">${esc(BLN[+r.month.slice(5)-1])}</span><span class="rmain"><b>${esc(r.note||KIND[r.kind][0])}</b><small>${KIND[r.kind][0]} · ${esc(mLabel(r.month))}</small></span><span class="num in">+${rp(r.amount).replace('Rp ','')}</span></button></li>`).join('')}</ul></section>`;
+}
+function incomeForm(r){
+  const ed=!!r;r=r||{month:mk(today()),kind:'gaji',amount:0,note:''};
+  sheet(`<h3><span>${ed?'Ubah':'Catat'} pendapatan</span><button class="x" data-close aria-label="Tutup">×</button></h3><form id="inf">
+  <label class="f"><span>Jenis</span><select id="ikd">${Object.keys(KIND).map(k=>`<option value="${k}" ${k===r.kind?'selected':''}>${KIND[k][0]}</option>`).join('')}</select></label>
+  <label class="f amt"><span>Jumlah (Rp)</span><input id="iam" inputmode="numeric" placeholder="0" value="${r.amount?fmtN.format(r.amount):''}"></label>
+  <label class="f"><span>Bulan</span><input type="month" id="imo" value="${esc(r.month)}" required></label>
+  <label class="f"><span>Catatan (opsional)</span><input id="int" maxlength="60" value="${esc(r.note)}" placeholder="mis. THR, honor proyek"></label>
+  <div class="err" id="ierr"></div><div class="acts">${ed?'<button type="button" class="btn red" id="idel">Hapus</button>':''}<button class="btn">Simpan</button></div></form>`);
+  amtInput($('#iam'));
+  $('#inf').onsubmit=async e=>{e.preventDefault();if(!V){close();return}const amount=parseAmt($('#iam').value),month=$('#imo').value;if(!amount)return $('#ierr').textContent='Isi jumlahnya dulu';if(!/^\d{4}-\d{2}$/.test(month))return $('#ierr').textContent='Pilih bulan';
+    const rec={id:r.id||uid(),month,kind:$('#ikd').value,amount,note:$('#int').value.trim()};
+    V.income=ed?V.income.map(x=>x.id===rec.id?rec:x):V.income.concat(rec);iyear=month.slice(0,4);await seal();close();render();toast('Pendapatan tersimpan (terenkripsi)')};
+  if(ed)$('#idel').onclick=()=>ask('Hapus catatan pendapatan ini?','Hapus',async()=>{V.income=V.income.filter(x=>x.id!==r.id);await seal();render()});
+}
+function vaultImport(d){
+  if(!V){tab='vault';close();render();toast('Buka Aset dengan PIN dulu, lalu ketuk "Impor data"');return}
+  const aid=new Set(V.assets.map(a=>a.id)),iid=new Set((V.income||[]).map(a=>a.id));
+  const na=(d.assets||[]).filter(a=>!aid.has(a.id)),ni=(d.income||[]).filter(a=>!iid.has(a.id));
+  ask('Tambahkan '+na.length+' aset dan '+ni.length+' catatan pendapatan ke brankas? Data akan dienkripsi dengan PIN kamu.','Impor',async()=>{V.assets=V.assets.concat(na.map(a=>Object.assign({updated:Date.now()},a)));V.income=(V.income||[]).concat(ni);await seal();render();toast('Berhasil diimpor. Hapus file impornya dari HP supaya aman.')});
+}
+async function readImport(f){
+  try{const d=JSON.parse(await f.text());if(d.app!=='catatan-keuangan')throw 0;return d}catch(e){toast('File tidak valid');return null}
 }
 
 /* ---------- render ---------- */
@@ -350,12 +404,16 @@ function assetForm(a){
   sheet(`<h3><span>${ed?'Ubah':'Tambah'} aset</span><button class="x" data-close aria-label="Tutup">×</button></h3><form id="af">
   <label class="f"><span>Jenis</span><select id="aty">${ATYPES.map(t=>`<option value="${t[0]}" ${t[0]===a.type?'selected':''}>${t[1]}${t[2]?' (likuid)':''}</option>`).join('')}</select></label>
   <label class="f"><span>Nama</span><input id="anm" maxlength="40" required value="${esc(a.name)}" placeholder="mis. Tabungan BCA, Emas Antam 10 g"></label>
+  <div class="split"><label class="f" style="margin-top:0"><span>Jumlah (opsional)</span><input id="aqt" inputmode="decimal" placeholder="mis. 18 gram" value="${a.qty?esc(String(a.qty).replace('.',',')):''}"></label><label class="f" style="margin-top:0"><span>Harga per satuan</span><input id="aun" inputmode="numeric" placeholder="0" value="${a.unit?fmtN.format(a.unit):''}"></label></div>
   <label class="f amt"><span>Nilai sekarang (Rp)</span><input id="avl" inputmode="numeric" placeholder="0" value="${a.value?fmtN.format(a.value):''}"></label>
   <label class="f"><span>Catatan (opsional)</span><input id="ant" maxlength="60" value="${esc(a.note)}"></label>
   <div class="err" id="aerr"></div><div class="acts">${ed?'<button type="button" class="btn red" id="adel">Hapus</button>':''}<button class="btn">Simpan</button></div></form>`);
-  amtInput($('#avl'));
+  amtInput($('#avl'));amtInput($('#aun'));
+  const qv=()=>parseFloat(($('#aqt').value||'').replace(/\./g,'').replace(',','.'))||0;
+  const calc=()=>{const q=qv(),u=parseAmt($('#aun').value);if(q&&u)$('#avl').value=fmtN.format(Math.round(q*u))};
+  $('#aqt').addEventListener('input',calc);$('#aun').addEventListener('input',calc);
   $('#af').onsubmit=async e=>{e.preventDefault();if(!V){close();return}const value=parseAmt($('#avl').value),name=$('#anm').value.trim();if(!name)return $('#aerr').textContent='Isi nama aset';
-    const rec={id:a.id||uid(),type:$('#aty').value,name,value,note:$('#ant').value.trim(),updated:Date.now()};
+    const q=qv(),u=parseAmt($('#aun').value),rec={id:a.id||uid(),type:$('#aty').value,name,value,note:$('#ant').value.trim(),updated:Date.now()};if(q&&u){rec.qty=q;rec.unit=u}
     V.assets=ed?V.assets.map(x=>x.id===rec.id?rec:x):V.assets.concat(rec);await seal();close();render();toast('Aset tersimpan (terenkripsi)')};
   if(ed)$('#adel').onclick=()=>ask('Hapus aset "'+a.name+'"?','Hapus',async()=>{V.assets=V.assets.filter(x=>x.id!==a.id);await seal();render()});
 }
@@ -372,6 +430,7 @@ function settings(){
     const blob=new Blob([JSON.stringify({app:'catatan-keuangan',v:1,at:new Date().toISOString(),data:S,vault},null,1)],{type:'application/json'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-keuangan-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('File backup dibuat')};
   $('#sImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='catatan-keuangan')throw 0;
+    if(d.mode==='vault-import'){close();vaultImport(d);return}
     if(d.mode==='import'){const ids=new Set(S.tx.map(t=>t.id)),add=(d.data.tx||[]).filter(t=>!ids.has(t.id));
       ask('Tambahkan '+add.length+' transaksi dari '+(d.source||'file ini')+'? Data yang sudah ada tetap aman.','Impor',()=>{S.tx=S.tx.concat(add);for(const k of ['in','out']){const cur=S.cats[k].filter(c=>c!=='Lainnya');for(const c of (d.data.cats||{})[k]||[])if(!cur.includes(c)&&c!=='Lainnya')cur.push(c);S.cats[k]=cur.concat('Lainnya')}save();render();toast(add.length+' transaksi diimpor')});return}
     ask('Ganti semua transaksi di HP ini dengan isi backup ('+(d.data.tx||[]).length+' transaksi)?','Pulihkan',()=>{S=Object.assign({tx:[],cats:CAT,hide:false},d.data);save();if(d.vault){localStorage.setItem(VKEY,JSON.stringify(d.vault));V=null}render();toast('Data dipulihkan')})}catch(err){toast('File backup tidak valid')}};
@@ -407,11 +466,15 @@ document.addEventListener('click',e=>{
   const h=e.target.closest('[data-hm]');if(h){hm=h.dataset.hm==='all'?'all':mk(today());render();return}
   const c=e.target.closest('[data-cm]');if(c){cm=addM(cm,+c.dataset.cm);render();return}
   const p=e.target.closest('[data-pick]');if(p){cm=p.dataset.pick;render();return}
+  const vs=e.target.closest('[data-vs]');if(vs){vsub=vs.dataset.vs;render();return}
+  const iy=e.target.closest('[data-iy]');if(iy){iyear=iy.dataset.iy;render();return}
+  const ic=e.target.closest('[data-inc]');if(ic&&V){incomeForm(V.income.find(x=>x.id===ic.dataset.inc));return}
   const ct=e.target.closest('[data-ct]');if(ct){ctype=ct.dataset.ct;render();return}
-  const a=e.target.closest('[data-act]');if(a){const v=a.dataset.act;if(v==='add')txForm();if(v==='sample')sample();if(v==='addasset')assetForm();if(v==='lock')lock();return}
+  const a=e.target.closest('[data-act]');if(a){const v=a.dataset.act;if(v==='add')txForm();if(v==='sample')sample();if(v==='addasset')assetForm();if(v==='addinc')incomeForm();if(v==='lock')lock();return}
 });
 document.addEventListener('keydown',e=>{if(tab==='vault'&&!V&&!$('#layer').innerHTML){if(/^\d$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace')pinKey('del');else if(e.key==='Enter')pinKey('ok')}});
 $('#fab').onclick=()=>txForm();
+document.addEventListener('change',async e=>{if(e.target.id!=='vImp')return;const f=e.target.files[0];if(!f)return;const d=await readImport(f);e.target.value='';if(!d)return;if(d.mode!=='vault-import'){toast('Ini bukan file impor aset. Pakai Pengaturan untuk file lain.');return}vaultImport(d)});
 $('#gear').onclick=settings;
 $('#eye').onclick=()=>{S.hide=!S.hide;save();render();toast(S.hide?'Angka disembunyikan':'Angka ditampilkan')};
 window.__lockNow=lock;
